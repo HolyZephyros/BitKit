@@ -22,7 +22,6 @@
     <application
         android:name=".BitKitApplication"
         android:allowBackup="true"
-        android:extractNativeLibs="true"
         android:icon="@drawable/bitkit_logo"
         android:label="@string/app_name"
         android:largeHeap="true"

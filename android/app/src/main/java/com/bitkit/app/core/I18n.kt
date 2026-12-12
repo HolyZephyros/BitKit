@@ -13,7 +13,7 @@ data class LocaleOption(
 )
 
 /**
- * Loads BitKit's shared 11-language flat JSON files synced directly from src/locales/*.json
+ * Loads BitKit's shared 11-language flat JSON files synced directly from src/locales/.
  */
 class BitKitI18n(private val context: Context) {
     companion object {
