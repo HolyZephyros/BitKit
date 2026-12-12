@@ -742,5 +742,10 @@
   "mobile.pickFileHint": "Dotknij, aby wybrać plik wideo lub audio z urządzenia",
   "mobile.proMode": "Tryb Pro",
   "mobile.quickMode": "Szybkie szablony",
-  "mobile.all": "Wszystkie"
+  "mobile.all": "Wszystkie",
+  "mobile.cookieLoginTitle": "Zaloguj się do {{site}}",
+  "mobile.cookieSaveBtn": "Zapisz ciasteczka",
+  "mobile.cookieLoginHint": "Zaloguj się poniżej, a następnie stuknij Zapisz ciasteczka",
+  "mobile.cookieActiveCount": "{{count}} aktywnych ciasteczek",
+  "mobile.cookieImportFile": "Importuj cookies.txt"
 }

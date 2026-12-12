@@ -742,5 +742,10 @@
   "mobile.pickFileHint": "Cihazınızdan bir video veya ses dosyası seçmek için dokunun",
   "mobile.proMode": "Gelişmiş",
   "mobile.quickMode": "Hızlı Şablonlar",
-  "mobile.all": "Tümü"
+  "mobile.all": "Tümü",
+  "mobile.cookieLoginTitle": "{{site}} Giriş",
+  "mobile.cookieSaveBtn": "Çerezleri Kaydet",
+  "mobile.cookieLoginHint": "Hesabınıza giriş yapıp Çerezleri Kaydet butonuna dokunun",
+  "mobile.cookieActiveCount": "{{count}} çerez aktif",
+  "mobile.cookieImportFile": "cookies.txt İçe Aktar"
 }

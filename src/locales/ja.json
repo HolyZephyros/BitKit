@@ -742,5 +742,10 @@
   "mobile.pickFileHint": "タップしてデバイスから動画または音声ファイルを選択",
   "mobile.proMode": "プロモード",
   "mobile.quickMode": "クイックテンプレート",
-  "mobile.all": "すべて"
+  "mobile.all": "すべて",
+  "mobile.cookieLoginTitle": "{{site}} にログイン",
+  "mobile.cookieSaveBtn": "Cookieを保存",
+  "mobile.cookieLoginHint": "ログイン後、Cookieを保存をタップしてください",
+  "mobile.cookieActiveCount": "{{count}} 件のCookieが有効",
+  "mobile.cookieImportFile": "cookies.txt を読み込む"
 }

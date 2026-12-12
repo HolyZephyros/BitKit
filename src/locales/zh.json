@@ -742,5 +742,10 @@
   "mobile.pickFileHint": "点击从设备中选择视频或音频文件",
   "mobile.proMode": "专业模式",
   "mobile.quickMode": "快捷模板",
-  "mobile.all": "全部"
+  "mobile.all": "全部",
+  "mobile.cookieLoginTitle": "登录 {{site}}",
+  "mobile.cookieSaveBtn": "保存 Cookies",
+  "mobile.cookieLoginHint": "在下方登录后点击保存 Cookies",
+  "mobile.cookieActiveCount": "已启用 {{count}} 条 Cookies",
+  "mobile.cookieImportFile": "导入 cookies.txt"
 }

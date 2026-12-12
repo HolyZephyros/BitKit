@@ -2,6 +2,7 @@ package com.bitkit.app.engine
 
 import com.bitkit.app.data.AnalyzedMedia
 import com.bitkit.app.data.BitKitRepository
+import com.bitkit.app.data.CookieStore
 import com.bitkit.app.data.DownloadMode
 import com.bitkit.app.data.DownloadOptions
 import com.yausername.youtubedl_android.YoutubeDL
@@ -26,7 +27,8 @@ data class DownloadResult(
 
 class DownloadEngine(
     private val engineManager: EngineManager,
-    private val repository: BitKitRepository
+    private val repository: BitKitRepository,
+    private val cookieStore: CookieStore
 ) {
     private val speedRegex = Regex("""at\s+([0-9.]+[KMGTP]?i?B/s)""", RegexOption.IGNORE_CASE)
 
@@ -35,6 +37,13 @@ class DownloadEngine(
         if (qjs != null) {
             req.addOption("--js-runtimes", "quickjs:${qjs.absolutePath}")
             req.addOption("--remote-components", "ejs:github")
+        }
+    }
+
+    private fun attachCookies(req: YoutubeDLRequest) {
+        val file = cookieStore.activeCookiesFile()
+        if (file != null) {
+            req.addOption("--cookies", file.absolutePath)
         }
     }
 
@@ -47,6 +56,7 @@ class DownloadEngine(
                 addOption("--no-update")
                 addOption("--socket-timeout", "20")
                 attachJsRuntime(this)
+                attachCookies(this)
             }
             val info = YoutubeDL.getInstance().getInfo(req)
             val heights = info.formats
@@ -74,7 +84,8 @@ class DownloadEngine(
     private fun buildDownloadRequest(
         options: DownloadOptions,
         tempJobDir: File,
-        fallbackClients: Boolean
+        fallbackClients: Boolean,
+        includeCookies: Boolean
     ): YoutubeDLRequest = YoutubeDLRequest(options.url.trim()).apply {
         addOption("--no-playlist")
         addOption("--no-mtime")
@@ -85,10 +96,14 @@ class DownloadEngine(
         addOption("--fragment-retries", "3")
         addOption("-o", "${tempJobDir.absolutePath}/%(title).110s.%(ext)s")
         attachJsRuntime(this)
+        if (includeCookies) {
+            attachCookies(this)
+        }
 
         if (fallbackClients) {
             addOption("--rm-cache-dir")
-            addOption("--extractor-args", "youtube:player_client=android_vr,tv,mweb")
+            val clients = if (includeCookies) "tv,mweb,web_safari" else "android_vr,tv,mweb"
+            addOption("--extractor-args", "youtube:player_client=$clients")
         }
 
         if (options.mode == DownloadMode.AUDIO) {
@@ -143,8 +158,8 @@ class DownloadEngine(
         val tempJobDir = File(repository.workDir("dl"), jobId)
         tempJobDir.mkdirs()
 
-        fun executeOnce(fallbackClients: Boolean) {
-            val req = buildDownloadRequest(options, tempJobDir, fallbackClients)
+        fun executeOnce(fallbackClients: Boolean, includeCookies: Boolean) {
+            val req = buildDownloadRequest(options, tempJobDir, fallbackClients, includeCookies)
             YoutubeDL.getInstance().execute(req, jobId) { progress, etaInSec, line ->
                 val isPost = line.contains("[Merger]") ||
                     line.contains("[ExtractAudio]") ||
@@ -168,16 +183,20 @@ class DownloadEngine(
             engineManager.ensureInitialized().getOrThrow()
 
             try {
-                executeOnce(fallbackClients = false)
+                executeOnce(fallbackClients = false, includeCookies = true)
             } catch (firstErr: Exception) {
                 val msg = firstErr.message.orEmpty()
+                val needsAuth = msg.contains("Sign in", ignoreCase = true) ||
+                    msg.contains("login", ignoreCase = true) ||
+                    msg.contains("age", ignoreCase = true)
                 val shouldRetry = msg.contains("403", ignoreCase = true) ||
                     msg.contains("SABR", ignoreCase = true) ||
-                    msg.contains("Sign in", ignoreCase = true)
+                    needsAuth
                 if (shouldRetry) {
-                    // Clean partial files & retry with alternative YouTube mobile/VR clients
+                    // Clean partial files & retry with alternative YouTube clients
+                    // If blocked by 403/SABR (not auth), omit cookies so android_vr can bypass account PO-token locks
                     tempJobDir.listFiles()?.forEach { it.delete() }
-                    executeOnce(fallbackClients = true)
+                    executeOnce(fallbackClients = true, includeCookies = needsAuth)
                 } else {
                     throw firstErr
                 }

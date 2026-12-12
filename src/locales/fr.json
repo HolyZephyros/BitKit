@@ -742,5 +742,10 @@
   "mobile.pickFileHint": "Touchez pour choisir un fichier vidéo ou audio sur votre appareil",
   "mobile.proMode": "Mode Pro",
   "mobile.quickMode": "Modèles rapides",
-  "mobile.all": "Tout"
+  "mobile.all": "Tout",
+  "mobile.cookieLoginTitle": "Connexion à {{site}}",
+  "mobile.cookieSaveBtn": "Enregistrer les cookies",
+  "mobile.cookieLoginHint": "Connectez-vous ci-dessous puis appuyez sur Enregistrer les cookies",
+  "mobile.cookieActiveCount": "{{count}} cookies actifs",
+  "mobile.cookieImportFile": "Importer cookies.txt"
 }

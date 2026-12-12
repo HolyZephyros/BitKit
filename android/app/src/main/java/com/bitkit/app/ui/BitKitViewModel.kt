@@ -9,6 +9,7 @@ import com.bitkit.app.data.ActiveJob
 import com.bitkit.app.data.AnalyzedMedia
 import com.bitkit.app.data.AppSettings
 import com.bitkit.app.data.AppUpdateInfo
+import com.bitkit.app.data.CookieStatus
 import com.bitkit.app.data.ConverterTab
 import com.bitkit.app.data.CustomConvertConfig
 import com.bitkit.app.data.DownloadMode
@@ -36,6 +37,7 @@ data class BitKitUiState(
     val activeTab: NavTab = NavTab.DOWNLOADER,
     val langVersion: Int = 0, // Bumped on locale switch so Compose recomposes all t() labels cleanly
     val settings: AppSettings = AppSettings(),
+    val cookieStatus: CookieStatus = CookieStatus(),
     val engineState: EngineState = EngineState.Initializing,
 
     // Downloader
@@ -83,6 +85,7 @@ class BitKitViewModel(application: Application) : AndroidViewModel(application) 
     private val _ui = MutableStateFlow(
         BitKitUiState(
             settings = app.repository.loadSettings(),
+            cookieStatus = app.cookieStore.inspect(),
             history = app.repository.loadHistory()
         )
     )
@@ -505,6 +508,40 @@ class BitKitViewModel(application: Application) : AndroidViewModel(application) 
                 settings = updated,
                 langVersion = if (langChanged) it.langVersion + 1 else it.langVersion
             )
+        }
+    }
+
+    // ===== Site Cookies (Auto Login Harvest & cookies.txt Import) =====
+    fun refreshCookieStatus(showSavedToast: Boolean = false) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val status = app.cookieStore.inspect()
+            _ui.update { it.copy(cookieStatus = status) }
+            if (showSavedToast && status.hasCookies) {
+                showToast(t("toast.cookiesSet"))
+            }
+        }
+    }
+
+    fun importCookiesUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val res = app.cookieStore.importFromUri(uri)
+            res.fold(
+                onSuccess = { status ->
+                    _ui.update { it.copy(cookieStatus = status) }
+                    showToast(t("toast.cookiesSet"))
+                },
+                onFailure = { err ->
+                    showToast(err.message ?: t("app.errorOccurred"), isError = true)
+                }
+            )
+        }
+    }
+
+    fun clearCookies() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val empty = app.cookieStore.clear()
+            _ui.update { it.copy(cookieStatus = empty) }
+            showToast(t("toast.cookiesCleared"))
         }
     }
 

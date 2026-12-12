@@ -1,5 +1,6 @@
 package com.bitkit.app
 
+import com.bitkit.app.data.CookieStore
 import com.bitkit.app.data.CustomConvertConfig
 import com.bitkit.app.engine.AppUpdater
 import com.bitkit.app.engine.DownloadEngine
@@ -100,5 +101,35 @@ class FfmpegCommandBuilderTest {
             ERROR: unable to download video data: HTTP Error 403: Forbidden
         """.trimIndent()
         assertEquals("unable to download video data: HTTP Error 403: Forbidden", DownloadEngine.cleanError(raw))
+    }
+
+    @Test
+    fun mergesAndInspectsNetscapeCookiesAcrossPlatforms() {
+        val ytText = CookieStore.buildMergedNetscapeText(
+            existingNetscape = "",
+            newDomainHeaders = listOf(
+                ".youtube.com" to "SID=abc123; HSID=def456",
+                ".google.com" to "SAPISID=xyz789"
+            )
+        )
+        assertTrue(ytText.startsWith("# Netscape HTTP Cookie File"))
+        val ytStatus = CookieStore.parseStatus(ytText)
+        assertTrue(ytStatus.hasCookies)
+        assertEquals(3, ytStatus.count)
+        assertEquals(listOf("YouTube"), ytStatus.connectedSites)
+
+        // Merge Instagram cookies & update existing SID without duplicating
+        val mergedText = CookieStore.buildMergedNetscapeText(
+            existingNetscape = ytText,
+            newDomainHeaders = listOf(
+                ".youtube.com" to "SID=updated999",
+                ".instagram.com" to "sessionid=ig_tok_1; csrftoken=ig_csrf_2"
+            )
+        )
+        val mergedStatus = CookieStore.parseStatus(mergedText)
+        assertEquals(5, mergedStatus.count)
+        assertEquals(listOf("YouTube", "Instagram"), mergedStatus.connectedSites)
+        assertTrue(mergedText.contains("\tSID\tupdated999"))
+        assertFalse(mergedText.contains("\tSID\tabc123"))
     }
 }

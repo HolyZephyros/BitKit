@@ -742,5 +742,10 @@
   "mobile.pickFileHint": "Tippen, um eine Video- oder Audiodatei vom Gerät auszuwählen",
   "mobile.proMode": "Profi-Modus",
   "mobile.quickMode": "Schnellvorlagen",
-  "mobile.all": "Alle"
+  "mobile.all": "Alle",
+  "mobile.cookieLoginTitle": "Bei {{site}} anmelden",
+  "mobile.cookieSaveBtn": "Cookies speichern",
+  "mobile.cookieLoginHint": "Unten anmelden und dann auf Cookies speichern tippen",
+  "mobile.cookieActiveCount": "{{count}} Cookies aktiv",
+  "mobile.cookieImportFile": "cookies.txt importieren"
 }

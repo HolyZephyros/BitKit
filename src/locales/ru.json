@@ -742,5 +742,10 @@
   "mobile.pickFileHint": "Нажмите, чтобы выбрать видео или аудио с устройства",
   "mobile.proMode": "Про-режим",
   "mobile.quickMode": "Быстрые шаблоны",
-  "mobile.all": "Все"
+  "mobile.all": "Все",
+  "mobile.cookieLoginTitle": "Вход в {{site}}",
+  "mobile.cookieSaveBtn": "Сохранить куки",
+  "mobile.cookieLoginHint": "Войдите ниже и нажмите Сохранить куки",
+  "mobile.cookieActiveCount": "Активно куки: {{count}}",
+  "mobile.cookieImportFile": "Импорт cookies.txt"
 }
