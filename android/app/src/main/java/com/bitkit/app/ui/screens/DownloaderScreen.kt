@@ -10,8 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -69,7 +67,6 @@ import com.bitkit.app.ui.components.BitKitSegmentToggle
 import com.bitkit.app.ui.components.formatDuration
 import com.bitkit.app.ui.theme.BitKitColors
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DownloaderScreen(
     ui: BitKitUiState,
@@ -183,49 +180,7 @@ fun DownloaderScreen(
             }
         }
 
-        // 2. Clean Empty State when no media is analyzed yet (No cluttered premature options!)
-        if (ui.analyzedMedia == null && !ui.isAnalyzing && downloadJobs.isEmpty()) {
-            item {
-                BitKitCard(backgroundColor = BitKitColors.BgSecondary.copy(alpha = 0.7f)) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = vm.t("toast.analyzeFirst"),
-                            color = BitKitColors.TextSecondary,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            listOf("YouTube", "Instagram", "TikTok", "X / Twitter", "Reddit", "1000+").forEach { site ->
-                                Surface(
-                                    color = BitKitColors.BgElevated,
-                                    shape = RoundedCornerShape(99.dp),
-                                    border = BorderStroke(1.dp, BitKitColors.GlassBorder)
-                                ) {
-                                    Text(
-                                        text = site,
-                                        color = BitKitColors.TextMuted,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Analyzed Media Preview + Format/Quality/Folder Options (Shown ONLY AFTER analysis!)
+        // 2. Analyzed Media Preview + Format/Quality/Folder Options (Shown ONLY AFTER analysis!)
         item {
             AnimatedVisibility(
                 visible = ui.analyzedMedia != null,
