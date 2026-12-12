@@ -19,6 +19,7 @@ import com.bitkit.app.data.JobStatus
 import com.bitkit.app.data.JobType
 import com.bitkit.app.data.NavTab
 import com.bitkit.app.data.ProbedMedia
+import com.bitkit.app.data.SaveFolder
 import com.bitkit.app.engine.FfmpegCommandBuilder
 import com.bitkit.app.engine.QuickTemplatesCatalog
 import com.bitkit.app.service.BitKitMediaService
@@ -46,6 +47,7 @@ data class BitKitUiState(
     val selectedVideoFormat: String = "mp4",
     val selectedAudioFormat: String = "mp3",
     val selectedAudioBitrate: String = "best",
+    val selectedSaveFolder: SaveFolder = SaveFolder.DOWNLOADS,
     val trimStart: String = "",
     val trimEnd: String = "",
 
@@ -145,8 +147,23 @@ class BitKitViewModel(application: Application) : AndroidViewModel(application) 
         _ui.update { it.copy(urlInput = url) }
     }
 
+    fun clearAnalyzedMedia() {
+        _ui.update { it.copy(analyzedMedia = null, urlInput = "", trimStart = "", trimEnd = "") }
+    }
+
     fun setDownloadMode(mode: DownloadMode) {
-        _ui.update { it.copy(downloadMode = mode) }
+        _ui.update { cur ->
+            val adjustedFolder = when {
+                mode == DownloadMode.AUDIO && cur.selectedSaveFolder == SaveFolder.MOVIES -> SaveFolder.MUSIC
+                mode == DownloadMode.VIDEO && cur.selectedSaveFolder == SaveFolder.MUSIC -> SaveFolder.MOVIES
+                else -> cur.selectedSaveFolder
+            }
+            cur.copy(downloadMode = mode, selectedSaveFolder = adjustedFolder)
+        }
+    }
+
+    fun setSelectedSaveFolder(folder: SaveFolder) {
+        _ui.update { it.copy(selectedSaveFolder = folder) }
     }
 
     fun setSelectedQualityHeight(height: Int?) {
@@ -239,6 +256,7 @@ class BitKitViewModel(application: Application) : AndroidViewModel(application) 
             audioBitrate = st.selectedAudioBitrate,
             trimStart = st.trimStart,
             trimEnd = st.trimEnd,
+            saveFolder = st.selectedSaveFolder,
             embedThumbnail = st.settings.embedThumbnail,
             embedMetadata = st.settings.embedMetadata,
             useAria2c = st.settings.useAria2c

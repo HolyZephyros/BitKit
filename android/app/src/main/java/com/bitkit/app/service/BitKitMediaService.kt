@@ -87,7 +87,7 @@ class BitKitMediaService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.bitkit_logo)
+            .setSmallIcon(R.drawable.ic_bitkit_foreground)
             .setContentTitle(title)
             .setContentText(subtitle)
             .setContentIntent(openIntent)

@@ -102,37 +102,61 @@ class BitKitRepository(private val context: Context) {
     }
 
     /**
-     * Exports a completed temp file to public Android Downloads/BitKit via MediaStore (API 29+)
-     * or legacy external Downloads/BitKit (API 24-28), returning Pair(displayPath, contentUriString).
+     * Exports a completed temp file to Android public storage (Downloads/BitKit, Movies/BitKit, or Music/BitKit)
+     * via MediaStore (API 29+) or legacy external storage (API 24-28).
      */
-    fun exportToPublicDownloads(sourceFile: File, preferredName: String = sourceFile.name): Pair<String, String> {
+    fun exportToPublicDownloads(
+        sourceFile: File,
+        preferredName: String = sourceFile.name,
+        folder: SaveFolder = SaveFolder.DOWNLOADS
+    ): Pair<String, String> {
         val cleanName = preferredName.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "bitkit_media" }
         val mime = guessMimeType(cleanName)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val (collectionUri, relDir, displayDir) = when {
+                folder == SaveFolder.MOVIES && mime.startsWith("video/") -> Triple(
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                    "${Environment.DIRECTORY_MOVIES}/BitKit",
+                    "Movies/BitKit"
+                )
+                folder == SaveFolder.MUSIC && mime.startsWith("audio/") -> Triple(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    "${Environment.DIRECTORY_MUSIC}/BitKit",
+                    "Music/BitKit"
+                )
+                else -> Triple(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    "${Environment.DIRECTORY_DOWNLOADS}/BitKit",
+                    "Downloads/BitKit"
+                )
+            }
+
             val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, cleanName)
-                put(MediaStore.Downloads.MIME_TYPE, mime)
-                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/BitKit")
-                put(MediaStore.Downloads.IS_PENDING, 1)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, cleanName)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relDir)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val resolver = context.contentResolver
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            val uri = resolver.insert(collectionUri, values)
             if (uri != null) {
                 resolver.openOutputStream(uri)?.use { out ->
                     sourceFile.inputStream().use { input -> input.copyTo(out) }
                 }
                 values.clear()
-                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
-                return Pair("Downloads/BitKit/$cleanName", uri.toString())
+                return Pair("$displayDir/$cleanName", uri.toString())
             }
         }
 
-        val pubDir = File(
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            "BitKit"
-        )
+        val envType = when (folder) {
+            SaveFolder.MOVIES -> Environment.DIRECTORY_MOVIES
+            SaveFolder.MUSIC -> Environment.DIRECTORY_MUSIC
+            SaveFolder.DOWNLOADS -> Environment.DIRECTORY_DOWNLOADS
+        }
+        val pubDir = File(Environment.getExternalStoragePublicDirectory(envType), "BitKit")
         if (!pubDir.exists()) pubDir.mkdirs()
         val dest = uniqueFile(pubDir, cleanName)
         sourceFile.copyTo(dest, overwrite = true)

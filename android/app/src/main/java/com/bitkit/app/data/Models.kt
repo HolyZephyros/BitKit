@@ -10,6 +10,12 @@ enum class DownloadMode {
     VIDEO, AUDIO
 }
 
+enum class SaveFolder(val displayLabel: String) {
+    DOWNLOADS("Downloads/BitKit"),
+    MOVIES("Movies/BitKit"),
+    MUSIC("Music/BitKit")
+}
+
 enum class ConverterTab {
     QUICK, PRO
 }
@@ -92,6 +98,7 @@ data class DownloadOptions(
     val audioBitrate: String = "best", // best, 320, 192, 128, 64
     val trimStart: String = "",
     val trimEnd: String = "",
+    val saveFolder: SaveFolder = SaveFolder.DOWNLOADS,
     val embedThumbnail: Boolean = true,
     val embedMetadata: Boolean = true,
     val useAria2c: Boolean = false

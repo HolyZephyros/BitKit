@@ -196,7 +196,11 @@ class DownloadEngine(
                 ?: error("Downloaded file not found")
 
             val sizeBytes = outputFile.length()
-            val (displayPath, publicUri) = repository.exportToPublicDownloads(outputFile, outputFile.name)
+            val (displayPath, publicUri) = repository.exportToPublicDownloads(
+                sourceFile = outputFile,
+                preferredName = outputFile.name,
+                folder = options.saveFolder
+            )
 
             Result.success(
                 DownloadResult(

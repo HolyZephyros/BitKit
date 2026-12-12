@@ -229,12 +229,14 @@ private fun BitKitTopBar(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // Crisp logo (object-fit: contain equivalent, zero blurry drop-shadow)
+                // Crisp rounded BitKit icon with proper safe-zone padding
                 Image(
-                    painter = painterResource(id = R.drawable.bitkit_logo),
+                    painter = painterResource(id = R.drawable.ic_bitkit_legacy),
                     contentDescription = "BitKit",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
