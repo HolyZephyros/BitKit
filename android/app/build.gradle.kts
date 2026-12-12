@@ -1,3 +1,6 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -51,14 +54,34 @@ android {
         }
     }
 
+    val localSigningPropsFile = file("${System.getProperty("user.home")}/.bitkit-sdk/bitkit-signing.properties")
+    val localSigningProps = Properties().apply {
+        if (localSigningPropsFile.exists()) {
+            FileInputStream(localSigningPropsFile).use { load(it) }
+        }
+    }
+    val releaseStorePath = System.getenv("BITKIT_KEYSTORE_PATH")
+        ?.takeIf { it.isNotBlank() }
+        ?: localSigningProps.getProperty("storeFile")?.takeIf { it.isNotBlank() }
+    val releaseStorePassword = System.getenv("BITKIT_KEYSTORE_PASSWORD")
+        ?.takeIf { it.isNotBlank() }
+        ?: localSigningProps.getProperty("storePassword").orEmpty()
+    val releaseKeyAlias = System.getenv("BITKIT_KEY_ALIAS")
+        ?.takeIf { it.isNotBlank() }
+        ?: localSigningProps.getProperty("keyAlias")?.takeIf { it.isNotBlank() }
+        ?: "bitkit"
+    val releaseKeyPassword = System.getenv("BITKIT_KEY_PASSWORD")
+        ?.takeIf { it.isNotBlank() }
+        ?: localSigningProps.getProperty("keyPassword").orEmpty()
+    val hasReleaseKeystore = !releaseStorePath.isNullOrBlank() && file(releaseStorePath).exists()
+
     signingConfigs {
         create("releaseOptional") {
-            val ksPath = System.getenv("BITKIT_KEYSTORE_PATH")
-            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
-                storeFile = file(ksPath)
-                storePassword = System.getenv("BITKIT_KEYSTORE_PASSWORD") ?: ""
-                keyAlias = System.getenv("BITKIT_KEY_ALIAS") ?: "bitkit"
-                keyPassword = System.getenv("BITKIT_KEY_PASSWORD") ?: ""
+            if (hasReleaseKeystore) {
+                storeFile = file(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
@@ -71,8 +94,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            val ksPath = System.getenv("BITKIT_KEYSTORE_PATH")
-            signingConfig = if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
+            signingConfig = if (hasReleaseKeystore) {
                 signingConfigs.getByName("releaseOptional")
             } else {
                 signingConfigs.getByName("debug")
