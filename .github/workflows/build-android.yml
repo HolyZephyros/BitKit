@@ -1,0 +1,74 @@
+name: Build Android (Native APK)
+
+on:
+  workflow_dispatch:
+    inputs:
+      attach_release:
+        description: 'Attach APK to existing GitHub Release tag (e.g. v2.0.3). Leave blank for artifact only.'
+        required: false
+        default: 'v2.0.3'
+  push:
+    tags:
+      - 'v*'
+      - 'android-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+
+      - name: Run unit tests & build release APK (arm64-v8a)
+        working-directory: android
+        run: gradle testDebugUnitTest assembleRelease --no-daemon --stacktrace
+
+      - name: Prepare named APK
+        id: pkg
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          SRC="android/app/build/outputs/apk/release/app-release.apk"
+          DST="BitKit-Android-${VER}-arm64.apk"
+          cp "$SRC" "$DST"
+          ls -lh "$DST"
+          echo "apk=$DST" >> "$GITHUB_OUTPUT"
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BitKit-Android-${{ steps.pkg.outputs.ver }}-arm64
+          path: ${{ steps.pkg.outputs.apk }}
+          retention-days: 30
+
+      - name: Attach APK to GitHub Release (if release exists)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.inputs.attach_release }}"
+          if [ -z "$TAG" ] && [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+          fi
+          if [ -n "$TAG" ]; then
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" "${{ steps.pkg.outputs.apk }}" --clobber
+              echo "Attached ${{ steps.pkg.outputs.apk }} to release $TAG"
+            else
+              echo "Release $TAG does not exist yet; APK is available in workflow artifacts."
+            fi
+          fi

@@ -729,5 +729,18 @@
   "updater.installingTitle": "BitKit {{version}} wird installiert",
   "updater.installingSubtitle": "Bitte warten, BitKit startet danach automatisch neu...",
   "updater.restartingSubtitle": "BitKit wird neu gestartet...",
-  "updater.later": "Später"
+  "updater.later": "Später",
+  "mobile.paste": "Einfügen",
+  "mobile.shareHint": "Link einfügen oder direkt von YouTube, Instagram, TikTok oder X teilen",
+  "mobile.engineLoading": "yt-dlp- und FFmpeg-Engines werden vorbereitet...",
+  "mobile.engineReady": "Engine bereit",
+  "mobile.openFile": "Öffnen",
+  "mobile.shareFile": "Teilen",
+  "mobile.savedToDownloads": "In Downloads/BitKit gespeichert",
+  "mobile.aria2Toggle": "Schneller Multi-Verbindungs-Download (aria2c)",
+  "mobile.aria2Desc": "Beschleunigt große Downloads durch parallele Verbindungen",
+  "mobile.pickFileHint": "Tippen, um eine Video- oder Audiodatei vom Gerät auszuwählen",
+  "mobile.proMode": "Profi-Modus",
+  "mobile.quickMode": "Schnellvorlagen",
+  "mobile.all": "Alle"
 }

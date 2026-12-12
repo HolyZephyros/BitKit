@@ -729,5 +729,18 @@
   "updater.installingTitle": "BitKit {{version}} をインストール中",
   "updater.installingSubtitle": "しばらくお待ちください。完了後に自動で再起動します...",
   "updater.restartingSubtitle": "BitKit を再起動しています...",
-  "updater.later": "あとで"
+  "updater.later": "あとで",
+  "mobile.paste": "貼り付け",
+  "mobile.shareHint": "URLを貼り付けるか、YouTube・Instagram・TikTok・Xから直接共有",
+  "mobile.engineLoading": "yt-dlp と FFmpeg エンジンを準備中...",
+  "mobile.engineReady": "エンジン準備完了",
+  "mobile.openFile": "開く",
+  "mobile.shareFile": "共有",
+  "mobile.savedToDownloads": "Downloads/BitKit に保存しました",
+  "mobile.aria2Toggle": "高速マルチ接続ダウンロード (aria2c)",
+  "mobile.aria2Desc": "並列接続で大容量ダウンロードを高速化します",
+  "mobile.pickFileHint": "タップしてデバイスから動画または音声ファイルを選択",
+  "mobile.proMode": "プロモード",
+  "mobile.quickMode": "クイックテンプレート",
+  "mobile.all": "すべて"
 }

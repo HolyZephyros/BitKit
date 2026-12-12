@@ -729,5 +729,18 @@
   "updater.installingTitle": "BitKit {{version}} Kuruluyor",
   "updater.installingSubtitle": "Lütfen bekleyin, kurulum bitince otomatik yeniden açılacak...",
   "updater.restartingSubtitle": "BitKit yeniden başlatılıyor...",
-  "updater.later": "Sonra"
+  "updater.later": "Sonra",
+  "mobile.paste": "Yapıştır",
+  "mobile.shareHint": "Link yapıştırın veya YouTube, Instagram, TikTok, X üzerinden paylaşın",
+  "mobile.engineLoading": "yt-dlp ve FFmpeg motorları hazırlanıyor...",
+  "mobile.engineReady": "Motor Hazır",
+  "mobile.openFile": "Aç",
+  "mobile.shareFile": "Paylaş",
+  "mobile.savedToDownloads": "Downloads/BitKit klasörüne kaydedildi",
+  "mobile.aria2Toggle": "Hızlı çoklu bağlantı indirme (aria2c)",
+  "mobile.aria2Desc": "Büyük dosyaları paralel bağlantılarla hızlandırır",
+  "mobile.pickFileHint": "Cihazınızdan bir video veya ses dosyası seçmek için dokunun",
+  "mobile.proMode": "Gelişmiş",
+  "mobile.quickMode": "Hızlı Şablonlar",
+  "mobile.all": "Tümü"
 }

@@ -729,5 +729,18 @@
   "updater.installingTitle": "正在安装 BitKit {{version}}",
   "updater.installingSubtitle": "请稍候，安装完成后 BitKit 将自动重启...",
   "updater.restartingSubtitle": "正在重启 BitKit...",
-  "updater.later": "稍后"
+  "updater.later": "稍后",
+  "mobile.paste": "粘贴",
+  "mobile.shareHint": "粘贴链接，或直接从 YouTube、Instagram、TikTok、X 分享",
+  "mobile.engineLoading": "正在准备 yt-dlp 与 FFmpeg 引擎...",
+  "mobile.engineReady": "引擎就绪",
+  "mobile.openFile": "打开",
+  "mobile.shareFile": "分享",
+  "mobile.savedToDownloads": "已保存到 Downloads/BitKit",
+  "mobile.aria2Toggle": "多线程高速下载 (aria2c)",
+  "mobile.aria2Desc": "通过并行连接加速大文件下载",
+  "mobile.pickFileHint": "点击从设备中选择视频或音频文件",
+  "mobile.proMode": "专业模式",
+  "mobile.quickMode": "快捷模板",
+  "mobile.all": "全部"
 }

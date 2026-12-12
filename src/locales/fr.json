@@ -729,5 +729,18 @@
   "updater.installingTitle": "Installation de BitKit {{version}}",
   "updater.installingSubtitle": "Veuillez patienter, BitKit redémarrera automatiquement...",
   "updater.restartingSubtitle": "Redémarrage de BitKit...",
-  "updater.later": "Plus tard"
+  "updater.later": "Plus tard",
+  "mobile.paste": "Coller",
+  "mobile.shareHint": "Collez un lien ou partagez depuis YouTube, Instagram, TikTok ou X",
+  "mobile.engineLoading": "Préparation des moteurs yt-dlp et FFmpeg...",
+  "mobile.engineReady": "Moteur prêt",
+  "mobile.openFile": "Ouvrir",
+  "mobile.shareFile": "Partager",
+  "mobile.savedToDownloads": "Enregistré dans Downloads/BitKit",
+  "mobile.aria2Toggle": "Téléchargement rapide multiconnexion (aria2c)",
+  "mobile.aria2Desc": "Accélère les gros téléchargements via connexions parallèles",
+  "mobile.pickFileHint": "Touchez pour choisir un fichier vidéo ou audio sur votre appareil",
+  "mobile.proMode": "Mode Pro",
+  "mobile.quickMode": "Modèles rapides",
+  "mobile.all": "Tout"
 }
