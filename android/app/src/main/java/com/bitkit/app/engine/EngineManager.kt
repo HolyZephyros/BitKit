@@ -15,6 +15,10 @@ class EngineManager(private val context: Context) {
     @Volatile
     private var ready = false
 
+    private val prefs by lazy {
+        context.getSharedPreferences("bitkit_engine_prefs", Context.MODE_PRIVATE)
+    }
+
     suspend fun ensureInitialized(): Result<String> = withContext(Dispatchers.IO) {
         initMutex.withLock {
             if (ready) {
@@ -24,6 +28,19 @@ class EngineManager(private val context: Context) {
                 YoutubeDL.getInstance().init(context)
                 FFmpeg.getInstance().init(context)
                 runCatching { Aria2c.getInstance().init(context) }
+
+                // Ensure yt-dlp is fresh on first launch or every 24h (fixes outdated bundled AAR yt-dlp & YouTube 403)
+                val now = System.currentTimeMillis()
+                val lastCheck = prefs.getLong("last_ytdlp_check_ms", 0L)
+                val currentVer = getYtDlpVersion()
+                val isStale = currentVer.startsWith("2025.") || currentVer == "bundled" || (now - lastCheck) > 24L * 3600_000L
+                if (isStale) {
+                    runCatching {
+                        YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.STABLE)
+                        prefs.edit().putLong("last_ytdlp_check_ms", now).apply()
+                    }
+                }
+
                 ready = true
                 Result.success(getYtDlpVersion())
             } catch (e: Exception) {
@@ -45,6 +62,7 @@ class EngineManager(private val context: Context) {
                 context,
                 YoutubeDL.UpdateChannel.STABLE
             )
+            prefs.edit().putLong("last_ytdlp_check_ms", System.currentTimeMillis()).apply()
             val ver = getYtDlpVersion()
             when (status) {
                 YoutubeDL.UpdateStatus.DONE -> "Updated ($ver)"
@@ -59,6 +77,11 @@ class EngineManager(private val context: Context) {
     fun ffmpegBinary(): File = File(nativeLibDir(), "libffmpeg.so")
 
     fun ffprobeBinary(): File = File(nativeLibDir(), "libffprobe.so")
+
+    fun quickJsBinary(): File? {
+        val f = File(nativeLibDir(), "libqjs.so")
+        return if (f.exists() && f.length() > 16_384L) f else null
+    }
 
     fun nativeEnvironment(): Map<String, String> {
         val baseDir = File(context.noBackupFilesDir, YoutubeDL.baseName)

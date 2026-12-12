@@ -30,13 +30,23 @@ class DownloadEngine(
 ) {
     private val speedRegex = Regex("""at\s+([0-9.]+[KMGTP]?i?B/s)""", RegexOption.IGNORE_CASE)
 
+    private fun attachJsRuntime(req: YoutubeDLRequest) {
+        val qjs = engineManager.quickJsBinary()
+        if (qjs != null) {
+            req.addOption("--js-runtimes", "quickjs:${qjs.absolutePath}")
+            req.addOption("--remote-components", "ejs:github")
+        }
+    }
+
     suspend fun analyzeUrl(url: String): Result<AnalyzedMedia> = withContext(Dispatchers.IO) {
         runCatching {
             engineManager.ensureInitialized().getOrThrow()
             val req = YoutubeDLRequest(url.trim()).apply {
                 addOption("--no-playlist")
                 addOption("--no-warnings")
+                addOption("--no-update")
                 addOption("--socket-timeout", "20")
+                attachJsRuntime(this)
             }
             val info = YoutubeDL.getInstance().getInfo(req)
             val heights = info.formats
@@ -56,6 +66,72 @@ class DownloadEngine(
                 availableHeights = heights,
                 formatCount = info.formats?.size ?: 0
             )
+        }.recoverCatching { err ->
+            throw IllegalStateException(cleanError(err.message))
+        }
+    }
+
+    private fun buildDownloadRequest(
+        options: DownloadOptions,
+        tempJobDir: File,
+        fallbackClients: Boolean
+    ): YoutubeDLRequest = YoutubeDLRequest(options.url.trim()).apply {
+        addOption("--no-playlist")
+        addOption("--no-mtime")
+        addOption("--no-warnings")
+        addOption("--no-update")
+        addOption("--newline")
+        addOption("--retries", "3")
+        addOption("--fragment-retries", "3")
+        addOption("-o", "${tempJobDir.absolutePath}/%(title).110s.%(ext)s")
+        attachJsRuntime(this)
+
+        if (fallbackClients) {
+            addOption("--rm-cache-dir")
+            addOption("--extractor-args", "youtube:player_client=android_vr,tv,mweb")
+        }
+
+        if (options.mode == DownloadMode.AUDIO) {
+            addOption("-x")
+            addOption("--audio-format", options.audioFormat)
+            when (options.audioBitrate) {
+                "best" -> addOption("--audio-quality", "0")
+                "320" -> addOption("--audio-quality", "320K")
+                "192" -> addOption("--audio-quality", "192K")
+                "128" -> addOption("--audio-quality", "128K")
+                "64" -> addOption("--audio-quality", "64K")
+                else -> addOption("--audio-quality", "0")
+            }
+            if (options.embedThumbnail && options.audioFormat in listOf("mp3", "m4a", "opus", "flac")) {
+                addOption("--embed-thumbnail")
+            }
+        } else {
+            val fmt = if (options.qualityHeight != null) {
+                "bestvideo[height<=${options.qualityHeight}]+bestaudio/best[height<=${options.qualityHeight}]/best"
+            } else {
+                "bestvideo+bestaudio/best"
+            }
+            addOption("-f", fmt)
+            addOption("--merge-output-format", options.videoFormat)
+            if (options.embedThumbnail && options.videoFormat in listOf("mp4", "mkv")) {
+                addOption("--embed-thumbnail")
+            }
+        }
+
+        if (options.embedMetadata) {
+            addOption("--add-metadata")
+        }
+
+        if (options.trimStart.isNotBlank() || options.trimEnd.isNotBlank()) {
+            val start = options.trimStart.ifBlank { "0" }
+            val end = options.trimEnd.ifBlank { "inf" }
+            addOption("--download-sections", "*$start-$end")
+            addOption("--force-keyframes-at-cuts")
+        }
+
+        if (options.useAria2c) {
+            addOption("--downloader", "libaria2c.so")
+            addOption("--external-downloader-args", "aria2c:-x 8 -k 1M")
         }
     }
 
@@ -67,58 +143,8 @@ class DownloadEngine(
         val tempJobDir = File(repository.workDir("dl"), jobId)
         tempJobDir.mkdirs()
 
-        try {
-            engineManager.ensureInitialized().getOrThrow()
-            val req = YoutubeDLRequest(options.url.trim()).apply {
-                addOption("--no-playlist")
-                addOption("--no-mtime")
-                addOption("--newline")
-                addOption("-o", "${tempJobDir.absolutePath}/%(title).110s.%(ext)s")
-
-                if (options.mode == DownloadMode.AUDIO) {
-                    addOption("-x")
-                    addOption("--audio-format", options.audioFormat)
-                    when (options.audioBitrate) {
-                        "best" -> addOption("--audio-quality", "0")
-                        "320" -> addOption("--audio-quality", "320K")
-                        "192" -> addOption("--audio-quality", "192K")
-                        "128" -> addOption("--audio-quality", "128K")
-                        "64" -> addOption("--audio-quality", "64K")
-                        else -> addOption("--audio-quality", "0")
-                    }
-                    if (options.embedThumbnail && options.audioFormat in listOf("mp3", "m4a", "opus", "flac")) {
-                        addOption("--embed-thumbnail")
-                    }
-                } else {
-                    val fmt = if (options.qualityHeight != null) {
-                        "bestvideo[height<=${options.qualityHeight}]+bestaudio/best[height<=${options.qualityHeight}]/best"
-                    } else {
-                        "bestvideo+bestaudio/best"
-                    }
-                    addOption("-f", fmt)
-                    addOption("--merge-output-format", options.videoFormat)
-                    if (options.embedThumbnail && options.videoFormat in listOf("mp4", "mkv")) {
-                        addOption("--embed-thumbnail")
-                    }
-                }
-
-                if (options.embedMetadata) {
-                    addOption("--add-metadata")
-                }
-
-                if (options.trimStart.isNotBlank() || options.trimEnd.isNotBlank()) {
-                    val start = options.trimStart.ifBlank { "0" }
-                    val end = options.trimEnd.ifBlank { "inf" }
-                    addOption("--download-sections", "*$start-$end")
-                    addOption("--force-keyframes-at-cuts")
-                }
-
-                if (options.useAria2c) {
-                    addOption("--downloader", "libaria2c.so")
-                    addOption("--external-downloader-args", "aria2c:-x 8 -k 1M")
-                }
-            }
-
+        fun executeOnce(fallbackClients: Boolean) {
+            val req = buildDownloadRequest(options, tempJobDir, fallbackClients)
             YoutubeDL.getInstance().execute(req, jobId) { progress, etaInSec, line ->
                 val isPost = line.contains("[Merger]") ||
                     line.contains("[ExtractAudio]") ||
@@ -136,9 +162,35 @@ class DownloadEngine(
                     onProgress(DownloadProgressUpdate(pct, speed, etaStr, isPost))
                 }
             }
+        }
+
+        try {
+            engineManager.ensureInitialized().getOrThrow()
+
+            try {
+                executeOnce(fallbackClients = false)
+            } catch (firstErr: Exception) {
+                val msg = firstErr.message.orEmpty()
+                val shouldRetry = msg.contains("403", ignoreCase = true) ||
+                    msg.contains("SABR", ignoreCase = true) ||
+                    msg.contains("Sign in", ignoreCase = true)
+                if (shouldRetry) {
+                    // Clean partial files & retry with alternative YouTube mobile/VR clients
+                    tempJobDir.listFiles()?.forEach { it.delete() }
+                    executeOnce(fallbackClients = true)
+                } else {
+                    throw firstErr
+                }
+            }
 
             val outputFile = tempJobDir.listFiles()
-                ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") && !it.name.endsWith(".webp") && !it.name.endsWith(".jpg") }
+                ?.filter {
+                    it.isFile &&
+                        !it.name.endsWith(".part") &&
+                        !it.name.endsWith(".ytdl") &&
+                        !it.name.endsWith(".webp") &&
+                        !it.name.endsWith(".jpg")
+                }
                 ?.maxByOrNull { it.length() }
                 ?: tempJobDir.listFiles()?.filter { it.isFile }?.maxByOrNull { it.length() }
                 ?: error("Downloaded file not found")
@@ -155,7 +207,7 @@ class DownloadEngine(
                 )
             )
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IllegalStateException(cleanError(e.message)))
         } finally {
             tempJobDir.deleteRecursively()
         }
@@ -169,5 +221,21 @@ class DownloadEngine(
         val m = seconds / 60
         val s = seconds % 60
         return if (m > 0) "${m}m ${s}s" else "${s}s"
+    }
+
+    companion object {
+        /**
+         * Strips noisy yt-dlp WARNING blocks so UI toasts only display the actual root ERROR.
+         */
+        fun cleanError(raw: String?): String {
+            if (raw.isNullOrBlank()) return "Download error"
+            val lines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            val errorLine = lines.lastOrNull { it.startsWith("ERROR:", ignoreCase = true) }
+            if (errorLine != null) {
+                return errorLine.removePrefix("ERROR:").trim().take(200)
+            }
+            val nonWarning = lines.lastOrNull { !it.startsWith("WARNING:", ignoreCase = true) }
+            return (nonWarning ?: lines.last()).take(200)
+        }
     }
 }

@@ -37,6 +37,8 @@ src-tauri/gen/
 android/.gradle/
 android/build/
 android/app/build/
+android/app/src/main/jniLibs/
+android/app/src/main/res/raw/ytdlp
 android/local.properties
 *.apk
 *.aab

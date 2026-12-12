@@ -91,11 +91,18 @@ fun BitKitApp(vm: BitKitViewModel) {
             snackbarHost = {
                 SnackbarHost(snackbarHostState) { data ->
                     Snackbar(
-                        snackbarData = data,
-                        containerColor = if (ui.toastIsError) BitKitColors.Error else BitKitColors.BgElevated,
-                        contentColor = Color.White,
-                        shape = RoundedCornerShape(12.dp)
-                    )
+                        containerColor = if (ui.toastIsError) Color(0xFF2B1218) else BitKitColors.BgElevated,
+                        contentColor = if (ui.toastIsError) Color(0xFFFCA5A5) else BitKitColors.TextPrimary,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = data.visuals.message,
+                            fontSize = 12.sp,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             },
             topBar = {

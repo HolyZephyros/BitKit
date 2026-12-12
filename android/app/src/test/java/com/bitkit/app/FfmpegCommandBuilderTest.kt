@@ -2,6 +2,7 @@ package com.bitkit.app
 
 import com.bitkit.app.data.CustomConvertConfig
 import com.bitkit.app.engine.AppUpdater
+import com.bitkit.app.engine.DownloadEngine
 import com.bitkit.app.engine.FfmpegCommandBuilder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,5 +90,15 @@ class FfmpegCommandBuilderTest {
         assertTrue(AppUpdater.isNewerVersion("v2.1.0", "v2.0.9"))
         assertFalse(AppUpdater.isNewerVersion("v2.0.3", "v2.0.3"))
         assertFalse(AppUpdater.isNewerVersion("v2.0.2", "v2.0.3"))
+    }
+
+    @Test
+    fun stripsWarningsFromYtDlpError() {
+        val raw = """
+            WARNING: Your yt-dlp version (2025.11.12) is older than 90 days!
+            WARNING: [youtube] CD-E-LDc384: Some web client https formats have been skipped
+            ERROR: unable to download video data: HTTP Error 403: Forbidden
+        """.trimIndent()
+        assertEquals("unable to download video data: HTTP Error 403: Forbidden", DownloadEngine.cleanError(raw))
     }
 }
