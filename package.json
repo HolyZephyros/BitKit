@@ -17,7 +17,10 @@
     "downloader",
     "converter",
     "tauri",
-    "rust"
+    "rust",
+    "android",
+    "kotlin",
+    "jetpack-compose"
   ],
   "author": "BitKit",
   "license": "MIT",
