@@ -15,9 +15,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -184,7 +184,7 @@ fun HistoryScreen(
 
                         if (item.publicUri.isNotBlank()) {
                             IconButton(onClick = { vm.openFile(item.publicUri, item.title) }) {
-                                Icon(Icons.Rounded.OpenInNew, null, tint = BitKitColors.AccentTealBright, modifier = Modifier.size(20.dp))
+                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = BitKitColors.AccentTealBright, modifier = Modifier.size(20.dp))
                             }
                             IconButton(onClick = { vm.shareFile(item.publicUri, item.title) }) {
                                 Icon(Icons.Rounded.Share, null, tint = BitKitColors.TextSecondary, modifier = Modifier.size(19.dp))

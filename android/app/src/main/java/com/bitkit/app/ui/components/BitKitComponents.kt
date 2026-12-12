@@ -20,10 +20,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -289,7 +289,7 @@ fun BitKitJobProgressCard(
                 }
                 JobStatus.COMPLETED -> {
                     IconButton(onClick = onOpen, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.OpenInNew, null, tint = BitKitColors.AccentTealBright, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, tint = BitKitColors.AccentTealBright, modifier = Modifier.size(18.dp))
                     }
                     IconButton(onClick = onShare, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Rounded.Share, null, tint = BitKitColors.TextSecondary, modifier = Modifier.size(18.dp))

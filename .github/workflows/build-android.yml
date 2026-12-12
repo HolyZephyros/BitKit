@@ -34,38 +34,13 @@ jobs:
         with:
           gradle-version: 8.11.1
 
-      - name: Bundle latest upstream yt-dlp & cross-compile ARM64 QuickJS (libqjs.so)
+      - name: Bundle latest upstream yt-dlp (overrides stale AAR default)
         run: |
           set -euo pipefail
-
-          # 1. Bundle the absolute latest upstream yt-dlp zipapp (overrides stale 2025 AAR default)
           mkdir -p android/app/src/main/res/raw
           curl -fSL "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp" \
             -o android/app/src/main/res/raw/ytdlp
           ls -lh android/app/src/main/res/raw/ytdlp
-
-          # 2. Cross-compile quickjs-ng (v0.18.0) for Android ARM64 (solves YouTube EJS / 403 natively)
-          NDK_DIR="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
-          if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ]; then
-            NDK_DIR=$(find "$ANDROID_HOME/ndk" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)
-          fi
-          echo "Using Android NDK: $NDK_DIR"
-
-          git clone --depth 1 --branch v0.18.0 https://github.com/quickjs-ng/quickjs.git /tmp/quickjs
-          cmake -S /tmp/quickjs -B /tmp/quickjs-build \
-            -DCMAKE_TOOLCHAIN_FILE="$NDK_DIR/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=android-24 \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DBUILD_SHARED_LIBS=OFF \
-            -DQJS_BUILD_EXAMPLES=OFF
-          cmake --build /tmp/quickjs-build --target qjs_exe -j"$(nproc)"
-
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          cp /tmp/quickjs-build/qjs android/app/src/main/jniLibs/arm64-v8a/libqjs.so
-          "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" android/app/src/main/jniLibs/arm64-v8a/libqjs.so || true
-          file android/app/src/main/jniLibs/arm64-v8a/libqjs.so
-          ls -lh android/app/src/main/jniLibs/arm64-v8a/libqjs.so
 
       - name: Run unit tests & build release APK (arm64-v8a)
         working-directory: android
