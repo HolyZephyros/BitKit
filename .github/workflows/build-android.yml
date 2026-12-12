@@ -6,7 +6,7 @@ on:
       attach_release:
         description: 'Attach APK to existing GitHub Release tag (e.g. v2.0.3). Leave blank for artifact only.'
         required: false
-        default: 'v2.0.3'
+        default: ''
   push:
     tags:
       - 'v*'
