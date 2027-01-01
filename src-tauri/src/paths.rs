@@ -445,11 +445,11 @@ pub fn sync_bundled_bins(app: &AppHandle) {
     let user_bin_dir = user_data_dir().join("bin");
     let _ = fs::create_dir_all(&user_bin_dir);
 
-    // Clean up any abandoned .tmp files from interrupted copies
+    // Clean up any abandoned .tmp or .old files from interrupted copies/updates
     if let Ok(existing) = fs::read_dir(&user_bin_dir) {
         for e in existing.flatten() {
             let name = e.file_name().to_string_lossy().to_lowercase();
-            if name.ends_with(".tmp") {
+            if name.ends_with(".tmp") || name.ends_with(".old") {
                 let _ = fs::remove_file(e.path());
             }
         }

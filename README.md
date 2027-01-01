@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Windows-Rust%20%2B%20Tauri%20v2-24C8DB?logo=windows&logoColor=white" alt="Windows — Rust + Tauri v2">
   <img src="https://img.shields.io/badge/Android-100%25%20Native%20Compose-3DDC84?logo=android&logoColor=white" alt="Android — Kotlin + Jetpack Compose">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="MIT License">
-  <img src="https://img.shields.io/badge/Version-2.0.3-2A9D8F" alt="Version 2.0.3">
+  <img src="https://img.shields.io/badge/Version-2.0.4-2A9D8F" alt="Version 2.0.4">
 </p>
 
 <p align="center">
@@ -113,12 +113,12 @@ BitKit is an all-in-one, privacy-focused media toolkit available as a **native W
 
 ## 📦 Installation
 
-### Download Latest Release ([v2.0.3](../../releases/latest))
+### Download Latest Release ([v2.0.4](../../releases/latest))
 
 | Platform | Package | Notes |
 |---|---|---|
-| **Windows (64-bit)** | `BitKit-Setup-2.0.3.exe` | Zero-UAC current-user NSIS installer, all media binaries bundled, 1-click auto-updates |
-| **Android (ARM64)** | `BitKit-Android-2.0.3-arm64.apk` | Android 7.0+ (API 24+), 100% native UI, bundled `yt-dlp` + `FFmpeg` + `aria2c` + `QuickJS`, permanent release signature for in-place updates |
+| **Windows (64-bit)** | `BitKit-Setup-2.0.4.exe` | Zero-UAC current-user NSIS installer, all media binaries bundled, 1-click auto-updates |
+| **Android (ARM64)** | `BitKit-Android-2.0.4-arm64.apk` | Android 7.0+ (API 24+), 100% native UI, bundled `yt-dlp` + `FFmpeg` + `aria2c` + `QuickJS`, permanent release signature for in-place updates |
 
 ---
 

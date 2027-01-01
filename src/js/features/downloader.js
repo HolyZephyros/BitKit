@@ -18,6 +18,11 @@ function initDownloader() {
   });
 
   btnClearUrl?.addEventListener('click', () => {
+    _analyzeRequestSeq++;
+    _isAnalyzingUrl = false;
+    const btnAnalyzeEl = document.getElementById('btnAnalyze');
+    if (btnAnalyzeEl) btnAnalyzeEl.disabled = false;
+
     if (urlInput) urlInput.value = '';
 
     if (window.clearBatchUrls) {
@@ -331,7 +336,11 @@ function isValidUrl(str) {
   } catch { return false; }
 }
 
+let _isAnalyzingUrl = false;
+let _analyzeRequestSeq = 0;
+
 async function analyzeUrl() {
+  if (_isAnalyzingUrl) return;
   const batchList = document.getElementById('batchLinkList');
   let lines = [];
   if (typeof window.getBatchUrls === 'function' && window.getBatchUrls().length > 0) {
@@ -361,6 +370,11 @@ async function analyzeUrl() {
 
   const loadingEl = document.getElementById('analyzeLoading');
   const loadingText = loadingEl.querySelector('.text-secondary');
+  const btnAnalyze = document.getElementById('btnAnalyze');
+  const reqSeq = ++_analyzeRequestSeq;
+  _isAnalyzingUrl = true;
+  if (btnAnalyze) btnAnalyze.disabled = true;
+
   loadingEl.style.display = 'block';
   document.getElementById('mediaPreview').classList.remove('visible');
   document.getElementById('downloadOptions').style.display = 'none';
@@ -368,6 +382,9 @@ async function analyzeUrl() {
 
   if (!window.bitkit) {
     setTimeout(() => {
+      if (reqSeq !== _analyzeRequestSeq) return;
+      _isAnalyzingUrl = false;
+      if (btnAnalyze) btnAnalyze.disabled = false;
       loadingEl.style.display = 'none';
       showToast(t('toast.ipcRequired'), 'warning');
     }, 1000);
@@ -387,6 +404,7 @@ async function analyzeUrl() {
       }
 
       const result = await window.bitkit.download.analyze(url, cookiesPath);
+      if (reqSeq !== _analyzeRequestSeq) return;
       loadingEl.style.display = 'none';
 
       if (result.success) {
@@ -435,12 +453,14 @@ async function analyzeUrl() {
       let firstValidMediaInfo = null;
 
       for (let i = 0; i < lines.length; i++) {
+        if (reqSeq !== _analyzeRequestSeq) return;
         let url = lines[i];
         if (url.includes('youtube.com/list=')) url = url.replace('youtube.com/list=', 'youtube.com/playlist?list=');
 
         if (loadingText) loadingText.textContent = `${t('dl.analyzingBatch') || 'Linkler analiz ediliyor:'} ${i + 1} / ${lines.length}...`;
 
         const result = await window.bitkit.download.analyze(url, cookiesPath);
+        if (reqSeq !== _analyzeRequestSeq) return;
         if (result.success) {
           if (!firstValidMediaInfo && result.data && result.data.formats) {
             firstValidMediaInfo = result.data;
@@ -495,9 +515,15 @@ async function analyzeUrl() {
       }
     }
   } catch (err) {
+    if (reqSeq !== _analyzeRequestSeq) return;
     const loadingEl = document.getElementById('analyzeLoading');
     if (loadingEl) loadingEl.style.display = 'none';
     showToast(t('toast.error', { error: err.message }), 'error');
+  } finally {
+    if (reqSeq === _analyzeRequestSeq) {
+      _isAnalyzingUrl = false;
+      if (btnAnalyze) btnAnalyze.disabled = false;
+    }
   }
 }
 

@@ -12,6 +12,7 @@ import java.io.File
 
 class EngineManager(private val context: Context) {
     private val initMutex = Mutex()
+    private val updateMutex = Mutex()
     @Volatile
     private var ready = false
 
@@ -35,9 +36,11 @@ class EngineManager(private val context: Context) {
                 val currentVer = getYtDlpVersion()
                 val isStale = currentVer.startsWith("2025.") || currentVer == "bundled" || (now - lastCheck) > 24L * 3600_000L
                 if (isStale) {
-                    runCatching {
-                        YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.STABLE)
-                        prefs.edit().putLong("last_ytdlp_check_ms", now).apply()
+                    updateMutex.withLock {
+                        runCatching {
+                            YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.STABLE)
+                            prefs.edit().putLong("last_ytdlp_check_ms", now).apply()
+                        }
                     }
                 }
 
@@ -55,19 +58,25 @@ class EngineManager(private val context: Context) {
         return runCatching { YoutubeDL.getInstance().version(context) }.getOrNull() ?: "bundled"
     }
 
+    suspend fun awaitNotUpdating() {
+        updateMutex.withLock { }
+    }
+
     suspend fun updateYtDlp(): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             ensureInitialized().getOrThrow()
-            val status = YoutubeDL.getInstance().updateYoutubeDL(
-                context,
-                YoutubeDL.UpdateChannel.STABLE
-            )
-            prefs.edit().putLong("last_ytdlp_check_ms", System.currentTimeMillis()).apply()
-            val ver = getYtDlpVersion()
-            when (status) {
-                YoutubeDL.UpdateStatus.DONE -> "Updated ($ver)"
-                YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "Up to date ($ver)"
-                null -> ver
+            updateMutex.withLock {
+                val status = YoutubeDL.getInstance().updateYoutubeDL(
+                    context,
+                    YoutubeDL.UpdateChannel.STABLE
+                )
+                prefs.edit().putLong("last_ytdlp_check_ms", System.currentTimeMillis()).apply()
+                val ver = getYtDlpVersion()
+                when (status) {
+                    YoutubeDL.UpdateStatus.DONE -> "Updated ($ver)"
+                    YoutubeDL.UpdateStatus.ALREADY_UP_TO_DATE -> "Up to date ($ver)"
+                    null -> ver
+                }
             }
         }
     }

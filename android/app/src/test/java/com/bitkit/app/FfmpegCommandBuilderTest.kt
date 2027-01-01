@@ -132,4 +132,12 @@ class FfmpegCommandBuilderTest {
         assertTrue(mergedText.contains("\tSID\tupdated999"))
         assertFalse(mergedText.contains("\tSID\tabc123"))
     }
+
+    @Test
+    fun detectsTransientAnalyzeErrorsForAutoRetry() {
+        assertTrue(DownloadEngine.isTransientAnalyzeError("ERROR: Error -3 while decompressing data: incorrect header check"))
+        assertTrue(DownloadEngine.isTransientAnalyzeError("ERROR: [Instagram] Failed to parse JSON (caused by JSONDecodeError(\"Expecting value in '<!DOCTYPE '\"))"))
+        assertTrue(DownloadEngine.isCookieHtmlOrZlibError("JSONDecodeError(\"Expecting value in '<!DOCTYPE '\")"))
+        assertFalse(DownloadEngine.isTransientAnalyzeError("ERROR: Private video. Sign in if you've been granted access"))
+    }
 }

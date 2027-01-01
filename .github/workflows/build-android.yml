@@ -98,8 +98,12 @@ jobs:
               gh release upload "$TAG" "${{ steps.pkg.outputs.apk }}" --clobber
               echo "Attached ${{ steps.pkg.outputs.apk }} to release $TAG"
             elif [ "${{ github.ref_type }}" = "tag" ]; then
-              gh release create "$TAG" "${{ steps.pkg.outputs.apk }}" --title "BitKit $TAG" --generate-notes
-              echo "Created release $TAG with ${{ steps.pkg.outputs.apk }}"
+              if gh release create "$TAG" "${{ steps.pkg.outputs.apk }}" --title "BitKit $TAG — Windows & Android Native" --generate-notes; then
+                echo "Created release $TAG with ${{ steps.pkg.outputs.apk }}"
+              else
+                gh release upload "$TAG" "${{ steps.pkg.outputs.apk }}" --clobber
+                echo "Attached ${{ steps.pkg.outputs.apk }} to release $TAG (after concurrent create)"
+              fi
             else
               echo "Release $TAG does not exist yet; APK is available in workflow artifacts."
             fi

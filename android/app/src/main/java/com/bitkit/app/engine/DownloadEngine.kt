@@ -8,6 +8,7 @@ import com.bitkit.app.data.DownloadOptions
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -50,15 +51,42 @@ class DownloadEngine(
     suspend fun analyzeUrl(url: String): Result<AnalyzedMedia> = withContext(Dispatchers.IO) {
         runCatching {
             engineManager.ensureInitialized().getOrThrow()
-            val req = YoutubeDLRequest(url.trim()).apply {
-                addOption("--no-playlist")
-                addOption("--no-warnings")
-                addOption("--no-update")
-                addOption("--socket-timeout", "20")
-                attachJsRuntime(this)
-                attachCookies(this)
+            engineManager.awaitNotUpdating()
+            val trimmed = url.trim()
+            val hasCookies = cookieStore.activeCookiesFile() != null
+
+            fun executeAnalyze(includeCookies: Boolean) = YoutubeDL.getInstance().getInfo(
+                YoutubeDLRequest(trimmed).apply {
+                    addOption("--no-playlist")
+                    addOption("--no-warnings")
+                    addOption("--no-update")
+                    addOption("--socket-timeout", "20")
+                    attachJsRuntime(this)
+                    if (includeCookies) {
+                        attachCookies(this)
+                    }
+                }
+            )
+
+            val info = try {
+                executeAnalyze(includeCookies = true)
+            } catch (firstErr: Exception) {
+                if (isTransientAnalyzeError(firstErr.message)) {
+                    delay(700)
+                    try {
+                        executeAnalyze(includeCookies = true)
+                    } catch (secondErr: Exception) {
+                        if (hasCookies && isCookieHtmlOrZlibError(secondErr.message)) {
+                            executeAnalyze(includeCookies = false)
+                        } else {
+                            throw secondErr
+                        }
+                    }
+                } else {
+                    throw firstErr
+                }
             }
-            val info = YoutubeDL.getInstance().getInfo(req)
+
             val heights = info.formats
                 ?.filter { it.height > 0 && it.vcodec != "none" }
                 ?.map { it.height }
@@ -68,8 +96,8 @@ class DownloadEngine(
                 ?: emptyList()
 
             AnalyzedMedia(
-                url = url.trim(),
-                title = info.title?.ifBlank { info.fulltitle } ?: url.trim(),
+                url = trimmed,
+                title = info.title?.ifBlank { info.fulltitle } ?: trimmed,
                 uploader = info.uploader.orEmpty(),
                 durationSec = info.duration.toLong().coerceAtLeast(0L),
                 thumbnail = info.thumbnail.orEmpty(),
@@ -181,6 +209,7 @@ class DownloadEngine(
 
         try {
             engineManager.ensureInitialized().getOrThrow()
+            engineManager.awaitNotUpdating()
 
             try {
                 executeOnce(fallbackClients = false, includeCookies = true)
@@ -247,6 +276,39 @@ class DownloadEngine(
     }
 
     companion object {
+        fun isTransientAnalyzeError(raw: String?): Boolean {
+            val lower = raw.orEmpty().lowercase()
+            return lower.contains("decompressing data") ||
+                lower.contains("incorrect header check") ||
+                lower.contains("zlib.error") ||
+                lower.contains("jsondecodeerror") ||
+                lower.contains("failed to parse json") ||
+                lower.contains("expecting value") ||
+                lower.contains("<!doctype") ||
+                lower.contains("timed out") ||
+                lower.contains("connection reset") ||
+                lower.contains("connection aborted") ||
+                lower.contains("remote end closed") ||
+                lower.contains("eof occurred") ||
+                lower.contains("broken pipe") ||
+                lower.contains("temporary failure") ||
+                lower.contains("unable to download webpage") ||
+                lower.contains("unable to download api page") ||
+                lower.contains("http error 502") ||
+                lower.contains("http error 503") ||
+                lower.contains("http error 504") ||
+                lower.contains("http error 429")
+        }
+
+        fun isCookieHtmlOrZlibError(raw: String?): Boolean {
+            val lower = raw.orEmpty().lowercase()
+            return lower.contains("jsondecodeerror") ||
+                lower.contains("failed to parse json") ||
+                lower.contains("<!doctype") ||
+                lower.contains("decompressing data") ||
+                lower.contains("incorrect header check")
+        }
+
         /**
          * Strips noisy yt-dlp WARNING blocks so UI toasts only display the actual root ERROR.
          */

@@ -87,6 +87,10 @@ jobs:
             gh release upload $tag $setup $yml --clobber
           } else {
             gh release create $tag $setup $yml `
-              --title "BitKit $tag" `
+              --title "BitKit $tag — Windows & Android Native" `
               --generate-notes
+            if ($LASTEXITCODE -ne 0) {
+              # Handle simultaneous creation by Android workflow cleanly
+              gh release upload $tag $setup $yml --clobber
+            }
           }

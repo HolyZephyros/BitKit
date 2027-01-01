@@ -5,9 +5,8 @@ mod paths;
 mod proxy;
 mod state;
 
-use paths::{get_bin_path, hidden_tokio_command, kill_process_tree, sync_bundled_bins};
+use paths::{kill_process_tree, sync_bundled_bins};
 use state::AppState;
-use std::process::Stdio;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tauri::webview::PageLoadEvent;
@@ -84,25 +83,11 @@ pub fn run() {
                 }
             });
 
-            // Background yt-dlp self-update check on startup
-            let ytdlp = get_bin_path(&handle, "yt-dlp.exe");
-            if ytdlp.exists() {
-                let updating_flag = app.state::<AppState>().ytdlp_updating.clone();
-                tauri::async_runtime::spawn(async move {
-                    updating_flag.store(true, Ordering::SeqCst);
-                    let mut cmd = hidden_tokio_command(&ytdlp);
-                    cmd.args(["-U", "--ignore-config"])
-                        .stdout(Stdio::null())
-                        .stderr(Stdio::null());
-                    if let Some(parent) = ytdlp.parent() {
-                        if !parent.as_os_str().is_empty() {
-                            cmd.current_dir(parent);
-                        }
-                    }
-                    let _ = tokio::time::timeout(Duration::from_secs(30), cmd.output()).await;
-                    updating_flag.store(false, Ordering::SeqCst);
-                });
-            }
+            // Background atomic yt-dlp update check (once per 24h, zero in-place binary corruption)
+            let update_handle = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = commands::updater::update_ytdlp_atomic(&update_handle, false).await;
+            });
 
             // Safety-net show in case page load event fired before hook or delayed
             let show_handle = handle.clone();

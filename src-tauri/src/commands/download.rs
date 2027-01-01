@@ -130,20 +130,69 @@ fn parse_analyze_entry(info: &Value, fallback_url: &str) -> Value {
     })
 }
 
-#[tauri::command]
-pub async fn download_analyze(
-    app: AppHandle,
-    url: String,
-    cookies_path: Option<String>,
-) -> Value {
-    let url = normalize_url(&url);
-    let ytdlp = get_bin_path(&app, "yt-dlp.exe");
+fn is_transient_analyze_error(stderr: &str) -> bool {
+    let lower = stderr.to_lowercase();
+    lower.contains("decompressing data")
+        || lower.contains("incorrect header check")
+        || lower.contains("zlib.error")
+        || lower.contains("jsondecodeerror")
+        || lower.contains("failed to parse json")
+        || lower.contains("expecting value")
+        || lower.contains("<!doctype")
+        || lower.contains("timed out")
+        || lower.contains("connection reset")
+        || lower.contains("connection aborted")
+        || lower.contains("remote end closed")
+        || lower.contains("eof occurred")
+        || lower.contains("broken pipe")
+        || lower.contains("temporary failure")
+        || lower.contains("unable to download webpage")
+        || lower.contains("unable to download api page")
+        || lower.contains("http error 502")
+        || lower.contains("http error 503")
+        || lower.contains("http error 504")
+        || lower.contains("http error 429")
+}
+
+fn is_cookie_html_or_zlib_error(stderr: &str) -> bool {
+    let lower = stderr.to_lowercase();
+    lower.contains("jsondecodeerror")
+        || lower.contains("failed to parse json")
+        || lower.contains("<!doctype")
+        || lower.contains("decompressing data")
+        || lower.contains("incorrect header check")
+}
+
+fn extract_clean_ytdlp_error(stderr: &str, code: i32) -> String {
+    if let Some(idx) = stderr.rfind("ERROR:") {
+        let after = &stderr[idx + 6..];
+        let first = after.lines().next().unwrap_or("").trim();
+        if !first.is_empty() {
+            return first.to_string();
+        }
+    }
+    if let Some(line) = stderr
+        .lines()
+        .map(str::trim)
+        .rev()
+        .find(|l| !l.is_empty() && !l.starts_with("WARNING:"))
+    {
+        return line.to_string();
+    }
+    format!("yt-dlp exited with code {}", code)
+}
+
+async fn run_analyze_once(
+    app: &AppHandle,
+    url: &str,
+    cookies_path: Option<&str>,
+) -> Result<std::process::Output, Value> {
     let mut args = vec![
         "--ignore-config".to_string(),
         "--dump-json".to_string(),
         "--no-download".to_string(),
     ];
-    push_js_runtime_args(&app, &mut args);
+    push_js_runtime_args(app, &mut args);
 
     let is_playlist_url =
         url.contains("?list=") || url.contains("&list=") || url.contains("/playlist");
@@ -154,71 +203,104 @@ pub async fn download_analyze(
 
     if let Some(cp) = cookies_path.filter(|s| !s.is_empty()) {
         args.push("--cookies".into());
-        args.push(cp);
+        args.push(cp.to_string());
     }
 
     args.push("--".into());
-    args.push(url.clone());
+    args.push(url.to_string());
 
-    let mut cmd = hidden_tokio_command(&ytdlp);
-    cmd.args(&args)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    if let Some(parent) = ytdlp.parent() {
-        if !parent.as_os_str().is_empty() {
-            cmd.current_dir(parent);
+    // Acquire read lock briefly around path resolution + spawn so an atomic yt-dlp swap never races CreateProcess
+    let child = {
+        let state = app.state::<AppState>();
+        let _rl = state.ytdlp_update_lock.read().await;
+        let ytdlp = get_bin_path(app, "yt-dlp.exe");
+        let mut cmd = hidden_tokio_command(&ytdlp);
+        cmd.args(&args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if let Some(parent) = ytdlp.parent() {
+            if !parent.as_os_str().is_empty() {
+                cmd.current_dir(parent);
+            }
         }
-    }
-
-    let child = match cmd.spawn() {
-        Ok(c) => c,
-        Err(err) => {
-            return json!({
+        cmd.spawn().map_err(|err| {
+            json!({
                 "success": false,
                 "error": err.to_string(),
                 "errorKey": "backend.ytdlpExecError",
                 "errorParams": { "err": err.to_string() }
-            });
-        }
+            })
+        })?
     };
 
     let pid = child.id();
-    let output = match tokio::time::timeout(Duration::from_secs(60), child.wait_with_output()).await
-    {
-        Ok(Ok(out)) => out,
-        Ok(Err(err)) => {
-            return json!({
-                "success": false,
-                "error": err.to_string(),
-                "errorKey": "backend.ytdlpExecError",
-                "errorParams": { "err": err.to_string() }
-            });
-        }
+    match tokio::time::timeout(Duration::from_secs(60), child.wait_with_output()).await {
+        Ok(Ok(out)) => Ok(out),
+        Ok(Err(err)) => Err(json!({
+            "success": false,
+            "error": err.to_string(),
+            "errorKey": "backend.ytdlpExecError",
+            "errorParams": { "err": err.to_string() }
+        })),
         Err(_) => {
             if let Some(p) = pid {
                 kill_process_tree(p);
             }
-            return json!({
+            Err(json!({
                 "success": false,
                 "errorKey": "backend.timeout60"
-            });
+            }))
         }
+    }
+}
+
+#[tauri::command]
+pub async fn download_analyze(
+    app: AppHandle,
+    url: String,
+    cookies_path: Option<String>,
+) -> Value {
+    let url = normalize_url(&url);
+    let clean_cookies = cookies_path.filter(|s| !s.is_empty());
+
+    // Attempt 1: standard analyze
+    let mut output = match run_analyze_once(&app, &url, clean_cookies.as_deref()).await {
+        Ok(out) => out,
+        Err(err_val) => return err_val,
     };
+
+    // Attempt 2: automatic silent retry on transient first-attempt errors (zlib/decompress, stale cookie HTML refresh, network hiccup)
+    if !output.status.success() {
+        let stderr_first = decode_process_bytes(&output.stderr);
+        if is_transient_analyze_error(&stderr_first) {
+            tokio::time::sleep(Duration::from_millis(700)).await;
+            if let Ok(retry_out) =
+                run_analyze_once(&app, &url, clean_cookies.as_deref()).await
+            {
+                output = retry_out;
+            }
+        }
+    }
+
+    // Attempt 3: if cookies.txt still causes HTML/JSONDecodeError or zlib decompression error on a public post, fallback once without cookies
+    if !output.status.success() && clean_cookies.is_some() {
+        let stderr_second = decode_process_bytes(&output.stderr);
+        if is_cookie_html_or_zlib_error(&stderr_second) {
+            if let Ok(no_cookie_out) = run_analyze_once(&app, &url, None).await {
+                if no_cookie_out.status.success() {
+                    output = no_cookie_out;
+                }
+            }
+        }
+    }
 
     if !output.status.success() {
         let code = output.status.code().unwrap_or(-1);
         let stderr = decode_process_bytes(&output.stderr);
-        let mut clean_error = stderr.clone();
-        if let Some(idx) = stderr.find("ERROR:") {
-            let after = &stderr[idx + 6..];
-            let first = after.lines().next().unwrap_or("").trim();
-            if !first.is_empty() {
-                clean_error = first.to_string();
-            }
-        }
+        let clean_error = extract_clean_ytdlp_error(&stderr, code);
         return json!({
             "success": false,
-            "error": if clean_error.is_empty() { format!("yt-dlp exited with code {}", code) } else { clean_error },
+            "error": clean_error,
             "errorKey": "backend.ytdlpError",
             "errorParams": { "code": code, "err": stderr }
         });
@@ -379,17 +461,8 @@ pub async fn download_start(
     url: String,
     options: Option<Value>,
 ) -> Result<Value, String> {
-    if state.ytdlp_updating.load(Ordering::Relaxed) {
-        return Ok(json!({
-            "id": null,
-            "success": false,
-            "error": "yt-dlp is currently updating. Please wait."
-        }));
-    }
-
     let opts = options.unwrap_or_else(|| json!({}));
     let url = normalize_url(&url);
-    let ytdlp = get_bin_path(&app, "yt-dlp.exe");
     let id = Uuid::new_v4().to_string();
 
     let mut args = vec![
@@ -616,21 +689,24 @@ pub async fn download_start(
     args.push("--".into());
     args.push(url.clone());
 
-    let mut cmd = hidden_tokio_command(&ytdlp);
-    cmd.args(&args)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    if let Some(parent) = ytdlp.parent() {
-        if !parent.as_os_str().is_empty() {
-            cmd.current_dir(parent);
+    let mut child = {
+        let _rl = state.ytdlp_update_lock.read().await;
+        let ytdlp = get_bin_path(&app, "yt-dlp.exe");
+        let mut cmd = hidden_tokio_command(&ytdlp);
+        cmd.args(&args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if let Some(parent) = ytdlp.parent() {
+            if !parent.as_os_str().is_empty() {
+                cmd.current_dir(parent);
+            }
         }
-    }
-
-    let mut child = match cmd.spawn() {
-        Ok(c) => c,
-        Err(err) => {
-            let _ = app.emit("download:error", json!({ "id": id, "error": err.to_string() }));
-            return Ok(json!({ "id": id, "success": true }));
+        match cmd.spawn() {
+            Ok(c) => c,
+            Err(err) => {
+                let _ = app.emit("download:error", json!({ "id": id, "error": err.to_string() }));
+                return Ok(json!({ "id": id, "success": true }));
+            }
         }
     };
 
@@ -1029,4 +1105,32 @@ pub async fn download_change_rate(
         .unwrap_or(0);
     state.proxy.set_global_rate(rate).await;
     Ok(json!({ "success": true, "newRate": rate_kb }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{extract_clean_ytdlp_error, is_cookie_html_or_zlib_error, is_transient_analyze_error};
+
+    #[test]
+    fn classifies_transient_analyze_errors() {
+        assert!(is_transient_analyze_error(
+            "ERROR: Error -3 while decompressing data: incorrect header check"
+        ));
+        assert!(is_transient_analyze_error(
+            "ERROR: [Instagram] DhWYEM8mCGM: Failed to parse JSON (caused by JSONDecodeError(\"Expecting value in '<!DOCTYPE ': line 1 column 1 (char 0)\"))"
+        ));
+        assert!(is_transient_analyze_error("ERROR: Unable to download webpage: HTTP Error 503"));
+        assert!(!is_transient_analyze_error("ERROR: Private video. Sign in if you've been granted access"));
+        assert!(is_cookie_html_or_zlib_error("JSONDecodeError(\"Expecting value in '<!DOCTYPE '\")"));
+        assert!(is_cookie_html_or_zlib_error("Error -3 while decompressing data: incorrect header check"));
+    }
+
+    #[test]
+    fn extracts_last_ytdlp_error_cleanly() {
+        let stderr = "WARNING: something noisy\nERROR: Error -3 while decompressing data: incorrect header check\n";
+        assert_eq!(
+            extract_clean_ytdlp_error(stderr, 1),
+            "Error -3 while decompressing data: incorrect header check"
+        );
+    }
 }

@@ -1,3 +1,4 @@
+use crate::logging::write_log;
 use crate::paths::{
     acquire_bin_sync_lock, atomic_replace_file, get_bin_path, hidden_tokio_command,
     is_valid_pe_file, user_data_dir, MIN_VALID_PE_SIZE,
@@ -12,8 +13,8 @@ use std::io::Write;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::Ordering;
-use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, State};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Cleans up leftover pending-update.json & installer files if the app is already on that version or newer.
 pub fn cleanup_stale_pending_update(app: &AppHandle) {
@@ -127,10 +128,178 @@ async fn get_ffmpeg_version(bin_path: &Path) -> Option<String> {
     Some(raw.to_string())
 }
 
+const YTDLP_AUTO_CHECK_INTERVAL_SECS: u64 = 24 * 3600;
+
+fn now_unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn should_auto_check_ytdlp() -> bool {
+    let stamp = user_data_dir().join("bin").join("ytdlp_last_check.txt");
+    let Ok(raw) = fs::read_to_string(&stamp) else {
+        return true;
+    };
+    let last = raw.trim().parse::<u64>().unwrap_or(0);
+    now_unix_secs().saturating_sub(last) >= YTDLP_AUTO_CHECK_INTERVAL_SECS
+}
+
+fn mark_ytdlp_checked() {
+    let bin_dir = user_data_dir().join("bin");
+    let _ = fs::create_dir_all(&bin_dir);
+    let _ = fs::write(bin_dir.join("ytdlp_last_check.txt"), now_unix_secs().to_string());
+}
+
+/// Atomically downloads & replaces yt-dlp.exe without ever exposing a partial/corrupt binary
+/// to concurrent download_analyze / download_start calls (eliminates PyInstaller Error -3 race).
+pub async fn update_ytdlp_atomic(app: &AppHandle, force: bool) -> Result<String, String> {
+    let state = app.state::<AppState>();
+    if !force && !should_auto_check_ytdlp() {
+        return Ok("skipped (checked within 24h)".to_string());
+    }
+
+    if state.ytdlp_updating.swap(true, Ordering::SeqCst) {
+        return Ok("already updating".to_string());
+    }
+
+    let result: Result<String, String> = async {
+        let ytdlp = {
+            let _rl = state.ytdlp_update_lock.read().await;
+            get_bin_path(app, "yt-dlp.exe")
+        };
+        let current = get_ytdlp_version(&ytdlp).await;
+
+        let latest = get_latest_github_release("yt-dlp", "yt-dlp").await?;
+        let tag = latest
+            .get("tag_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+
+        if tag.is_empty() {
+            return Err("Latest yt-dlp release tag missing".to_string());
+        }
+
+        if current.as_deref() == Some(tag.as_str()) && is_valid_pe_file(&ytdlp, MIN_VALID_PE_SIZE) {
+            mark_ytdlp_checked();
+            return Ok(format!("yt-dlp is up to date ({})", tag));
+        }
+
+        let download_url = latest
+            .get("assets")
+            .and_then(|v| v.as_array())
+            .and_then(|arr| {
+                arr.iter()
+                    .find(|a| a.get("name").and_then(|n| n.as_str()) == Some("yt-dlp.exe"))
+            })
+            .and_then(|a| a.get("browser_download_url"))
+            .and_then(|u| u.as_str())
+            .ok_or_else(|| "yt-dlp.exe asset not found in GitHub release".to_string())?
+            .to_string();
+
+        let user_bin = user_data_dir().join("bin");
+        fs::create_dir_all(&user_bin).map_err(|e| e.to_string())?;
+        let target_path = user_bin.join("yt-dlp.exe");
+        let tmp_path = user_bin.join(format!("yt-dlp.exe.{}.tmp", std::process::id()));
+
+        // Download completely to sibling .tmp BEFORE acquiring write lock (zero user blocking!)
+        let dl_res: Result<(), String> = async {
+            let client = reqwest::Client::builder()
+                .user_agent("BitKit")
+                .connect_timeout(Duration::from_secs(20))
+                .read_timeout(Duration::from_secs(60))
+                .build()
+                .map_err(|e| e.to_string())?;
+
+            let resp = client.get(&download_url).send().await.map_err(|e| e.to_string())?;
+            if !resp.status().is_success() {
+                return Err(format!("yt-dlp download failed: HTTP {}", resp.status().as_u16()));
+            }
+            let expected_len = resp.content_length().unwrap_or(0);
+            let mut file = File::create(&tmp_path).map_err(|e| e.to_string())?;
+            let mut stream = resp.bytes_stream();
+            let mut written: u64 = 0;
+
+            while let Some(chunk) = stream.next().await {
+                let bytes = chunk.map_err(|e| e.to_string())?;
+                file.write_all(&bytes).map_err(|e| e.to_string())?;
+                written += bytes.len() as u64;
+            }
+            file.flush().map_err(|e| e.to_string())?;
+            drop(file);
+
+            if expected_len > 0 && written != expected_len {
+                return Err("Downloaded yt-dlp.exe is incomplete".to_string());
+            }
+            if !is_valid_pe_file(&tmp_path, 5_000_000) {
+                return Err("Downloaded yt-dlp.exe failed PE integrity check".to_string());
+            }
+            Ok(())
+        }
+        .await;
+
+        if let Err(err) = dl_res {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(err);
+        }
+
+        // Brief write lock strictly around the atomic swap (<2ms) so analyze/download never reads a half-swapped exe
+        let swap_res: Result<(), String> = {
+            let _wl = state.ytdlp_update_lock.write().await;
+            let tmp_swap = tmp_path.clone();
+            let dst_swap = target_path.clone();
+            tokio::task::spawn_blocking(move || -> Result<(), String> {
+                let _bin_lock = acquire_bin_sync_lock();
+                match atomic_replace_file(&tmp_swap, &dst_swap) {
+                    Ok(()) => Ok(()),
+                    Err(_) => {
+                        // If a running yt-dlp.exe still maps the file, Windows allows renaming it aside first
+                        let old_path = dst_swap.with_file_name(format!("yt-dlp.{}.old", std::process::id()));
+                        let _ = fs::remove_file(&old_path);
+                        fs::rename(&dst_swap, &old_path).map_err(|e| e.to_string())?;
+                        if let Err(e) = atomic_replace_file(&tmp_swap, &dst_swap) {
+                            let _ = fs::rename(&old_path, &dst_swap);
+                            return Err(e.to_string());
+                        }
+                        let _ = fs::remove_file(&old_path);
+                        Ok(())
+                    }
+                }
+            })
+            .await
+            .map_err(|e| e.to_string())?
+        };
+
+        if let Err(err) = swap_res {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(err);
+        }
+
+        mark_ytdlp_checked();
+        Ok(format!("Updated yt-dlp to {}", tag))
+    }
+    .await;
+
+    state.ytdlp_updating.store(false, Ordering::SeqCst);
+
+    if let Err(ref e) = result {
+        if !force {
+            write_log("warn", &format!("[BitKit:YtDlpAutoUpdate] {}", e));
+        }
+    }
+    result
+}
+
 #[tauri::command]
 pub async fn updater_get_versions(app: AppHandle) -> Value {
-    let ytdlp_path = get_bin_path(&app, "yt-dlp.exe");
-    let ffmpeg_path = get_bin_path(&app, "ffmpeg.exe");
+    let (ytdlp_path, ffmpeg_path) = {
+        let state = app.state::<AppState>();
+        let _rl = state.ytdlp_update_lock.read().await;
+        (get_bin_path(&app, "yt-dlp.exe"), get_bin_path(&app, "ffmpeg.exe"))
+    };
     let (ytdlp, ffmpeg) = tokio::join!(get_ytdlp_version(&ytdlp_path), get_ffmpeg_version(&ffmpeg_path));
     json!({
         "ytdlp": ytdlp,
@@ -442,7 +611,11 @@ pub fn updater_install_app(
 
 #[tauri::command]
 pub async fn updater_check_ytdlp(app: AppHandle) -> Value {
-    let ytdlp = get_bin_path(&app, "yt-dlp.exe");
+    let ytdlp = {
+        let state = app.state::<AppState>();
+        let _rl = state.ytdlp_update_lock.read().await;
+        get_bin_path(&app, "yt-dlp.exe")
+    };
     let current = get_ytdlp_version(&ytdlp).await;
 
     match get_latest_github_release("yt-dlp", "yt-dlp").await {
@@ -477,6 +650,17 @@ pub async fn updater_check_ytdlp(app: AppHandle) -> Value {
 
 #[tauri::command]
 pub async fn updater_update_ytdlp(app: AppHandle, state: State<'_, AppState>) -> Result<Value, String> {
+    match update_ytdlp_atomic(&app, true).await {
+        Ok(msg) => return Ok(json!({ "success": true, "output": msg })),
+        Err(atomic_err) => {
+            write_log(
+                "warn",
+                &format!("[BitKit:YtDlpUpdate] Atomic update failed ({}), falling back to yt-dlp --update", atomic_err),
+            );
+        }
+    }
+
+    let _wl = state.ytdlp_update_lock.write().await;
     let ytdlp = get_bin_path(&app, "yt-dlp.exe");
     let backup = Path::new(&format!("{}.backup", ytdlp.to_string_lossy())).to_path_buf();
 
@@ -502,6 +686,7 @@ pub async fn updater_update_ytdlp(app: AppHandle, state: State<'_, AppState>) ->
     Ok(match res {
         Ok(Ok(out)) if out.status.success() => {
             let _ = fs::remove_file(&backup);
+            mark_ytdlp_checked();
             let stdout = String::from_utf8_lossy(&out.stdout).to_string();
             let stderr = String::from_utf8_lossy(&out.stderr).to_string();
             json!({
