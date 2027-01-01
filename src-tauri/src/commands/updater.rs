@@ -732,7 +732,7 @@ pub async fn updater_update_ffmpeg() -> Value {
         let user_bin = user_data_dir().join("bin");
         fs::create_dir_all(&user_bin).map_err(|e| e.to_string())?;
 
-        let latest = get_latest_github_release("BtbN", "FFmpeg-Builds").await?;
+        let latest = get_latest_github_release("FFmpeg-Builds", "FFmpeg-Builds").await?;
         let url = latest
             .get("assets")
             .and_then(|v| v.as_array())

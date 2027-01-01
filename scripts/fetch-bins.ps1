@@ -26,11 +26,16 @@ if ($env:GITHUB_TOKEN) {
 }
 
 Write-Host "Checking yt-dlp version..." -ForegroundColor Cyan
-$ytdlpApi = Invoke-RestMethod -Uri "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest" -Headers $ghHeaders
-$ytdlpVersion = $ytdlpApi.tag_name
+$ytdlpVersion = "latest"
+try {
+    $ytdlpApi = Invoke-RestMethod -Uri "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest" -Headers $ghHeaders
+    if ($ytdlpApi.tag_name) { $ytdlpVersion = $ytdlpApi.tag_name }
+} catch {
+    Write-Host "GitHub API check skipped for yt-dlp ($($_.Exception.Message)); downloading latest directly." -ForegroundColor DarkYellow
+}
 $ytdlpDest = Join-Path $binFolder "yt-dlp.exe"
 
-if ((Test-Path $ytdlpDest) -and ($currentVersions."yt-dlp" -eq $ytdlpVersion)) {
+if ((Test-Path $ytdlpDest) -and ($ytdlpVersion -ne "latest") -and ($currentVersions."yt-dlp" -eq $ytdlpVersion)) {
     Write-Host "yt-dlp is already up to date ($ytdlpVersion). Skipping." -ForegroundColor Green
 }
 else {
@@ -77,18 +82,24 @@ if ((Test-Path $ffmpegDest) -and (Test-Path $ffprobeDest) -and $hasSharedDlls -a
     Write-Host "FFmpeg shared build is already installed. Skipping download." -ForegroundColor Green
 }
 else {
-    $api = Invoke-RestMethod -Uri "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest" -Headers $ghHeaders
-    $ffmpegVersion = $api.published_at
+    $ffmpegUrl = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip"
+    $ffmpegVersion = "latest"
+    try {
+        $api = Invoke-RestMethod -Uri "https://api.github.com/repos/FFmpeg-Builds/FFmpeg-Builds/releases/latest" -Headers $ghHeaders
+        if ($api.published_at) { $ffmpegVersion = $api.published_at }
+        $asset = $api.assets | Where-Object { $_.name -like '*win64-gpl-shared.zip' } | Select-Object -First 1
+        if ($asset -and $asset.browser_download_url) { $ffmpegUrl = $asset.browser_download_url }
+    } catch {
+        Write-Host "GitHub API check skipped for FFmpeg ($($_.Exception.Message)); using direct release URL." -ForegroundColor DarkYellow
+    }
     Write-Host "Downloading FFmpeg shared build ($ffmpegVersion)..." -ForegroundColor Yellow
-    $asset = $api.assets | Where-Object { $_.name -like '*win64-gpl-shared.zip' } | Select-Object -First 1
-    if (!$asset) { throw "FFmpeg shared release not found" }
 
     $tempDir = [System.IO.Path]::GetTempPath()
     $tempZip = Join-Path $tempDir "ffmpeg_prebuild.zip"
     $tempExt = Join-Path $tempDir "ffmpeg_ext_prebuild"
     if (Test-Path $tempExt) { Remove-Item -Recurse -Force $tempExt }
 
-    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tempZip -UseBasicParsing
+    Invoke-WebRequest -Uri $ffmpegUrl -OutFile $tempZip -UseBasicParsing
     Write-Host "Extracting FFmpeg shared zip archive..." -ForegroundColor Yellow
     [System.IO.Compression.ZipFile]::ExtractToDirectory($tempZip, $tempExt)
 
